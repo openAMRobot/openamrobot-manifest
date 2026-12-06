@@ -107,3 +107,7 @@ unchanged. Local evidence: 58 tests pass; the snapshot files at that commit are 
 `aca1358`. The clean install runs on this pull request's new head. Approvals given on `442241a` apply to the
 previous hardware pin and must be given again.
 
+
+## README contributor box (7 December 2026)
+
+Adds a short "Join the team" box near the top of README.md (QA, DevOps and releases track, good first issues, links to botshare.ai/contribute and the contributing guide). Documentation only; no code, dependency or CI change.
