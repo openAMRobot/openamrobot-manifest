@@ -1,4 +1,4 @@
-# OpenAMRobot v2.0.0-rc.2 working pins: default branch of each repository, read 2026-12-07.
+# OpenAMRobot v2.0.0-rc.2 working pins: default branch of each repository, read 2026-12-08.
 # Draft. The pins move with each default branch until the code freeze on 2026-12-11; after that a pin
 # changes only for a targeted fix, with the new SHA and a rerun of the affected gates. Qualification
 # freeze 2026-12-16. Source packaging lock, not release acceptance.
@@ -50,7 +50,7 @@ repositories:
   docs/openamrobot-docs:
     type: git
     url: https://github.com/openAMRobot/openamrobot-docs.git
-    version: 77295bb067b1929b7d17b2c78ba95f04220e5cbb
+    version: 99626e0605d78cef385139f56b29bb2df32bb2ad
   src/sllidar_ros2:
     type: git
     url: https://github.com/Slamtec/sllidar_ros2.git
