@@ -111,3 +111,12 @@ previous hardware pin and must be given again.
 ## README contributor box (7 December 2026)
 
 Adds a short "Join the team" box near the top of README.md (QA, DevOps and releases track, good first issues, links to botshare.ai/contribute and the contributing guide). Documentation only; no code, dependency or CI change.
+
+## v2.0.0-rc.2 working docs pin (8 December 2026)
+
+`releases/v2.0.0-rc.2.repos` follows openamrobot-docs main from `77295bb` to
+`99626e0`, the file-mode correction after the 8 December documentation refresh.
+The other 13 pins are unchanged; 11 organization pins still match main and the
+two upstream drivers keep their existing immutable refs. This is a working
+snapshot before the 11 December code freeze, not qualification or acceptance.
+The supported RC.2 Digital Twin profile and qualification evidence are pending.
