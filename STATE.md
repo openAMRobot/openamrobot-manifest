@@ -111,3 +111,7 @@ previous hardware pin and must be given again.
 ## README contributor box (7 December 2026)
 
 Adds a short "Join the team" box near the top of README.md (QA, DevOps and releases track, good first issues, links to botshare.ai/contribute and the contributing guide). Documentation only; no code, dependency or CI change.
+
+## Twin Compose rehearsal (10 December 2026)
+
+Draft container launch using the published rc.1 simulation profile and the current pinned working UI. ROS and rosbridge share the Twin container. The CI smoke requires both drive and lift PASS. RC.2 candidate validation and independent desktop review remain pending.
