@@ -1,0 +1,64 @@
+name: Twin Compose rehearsal
+
+on:
+  pull_request:
+    paths:
+      - compose.yaml
+      - .dockerignore
+      - docker/twin/**
+      - releases/v2.0.0-rc.1*
+      - tools/bootstrap_digital_twin.sh
+      - tools/check_profile.py
+      - tools/check_release_manifest.py
+      - .github/workflows/twin-compose.yml
+  push:
+    branches: [main]
+    paths:
+      - compose.yaml
+      - .dockerignore
+      - docker/twin/**
+      - releases/v2.0.0-rc.1*
+      - tools/bootstrap_digital_twin.sh
+      - tools/check_profile.py
+      - tools/check_release_manifest.py
+      - .github/workflows/twin-compose.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate and build images
+        run: |
+          docker compose config --quiet
+          docker compose build
+      - name: Start and probe the stack
+        run: |
+          docker compose up --no-build --wait --wait-timeout 360
+          curl --fail --retry 5 --retry-connrefused http://127.0.0.1:5050/ -o /tmp/operator-ui.html
+          curl --fail --retry 5 --retry-connrefused http://127.0.0.1:6080/vnc.html -o /tmp/viewer.html
+          python3 docker/twin/check-websocket.py
+      - name: Run drive and lift demos
+        run: |
+          set -o pipefail
+          mkdir -p compose-evidence
+          docker compose exec -T twin bash /opt/compose/demo.sh | tee compose-evidence/demo.log
+      - name: Capture logs and stop
+        if: always()
+        run: |
+          mkdir -p compose-evidence
+          docker compose ps --all > compose-evidence/services.txt
+          docker compose logs --no-color > compose-evidence/compose.log
+          docker compose down
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: twin-compose-evidence
+          path: compose-evidence

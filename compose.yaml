@@ -1,0 +1,40 @@
+name: openamrobot-twin
+services:
+  twin:
+    image: ${OAMR_TWIN_IMAGE:-openamrobot-twin:local}
+    build:
+      context: .
+      dockerfile: docker/twin/Dockerfile
+      target: twin
+    init: true
+    shm_size: 1gb
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD", "bash", "/opt/compose/ready.sh"]
+      interval: 10s
+      timeout: 12s
+      retries: 20
+      start_period: 45s
+  viewer:
+    image: ${OAMR_VIEWER_IMAGE:-openamrobot-viewer:local}
+    build:
+      context: .
+      dockerfile: docker/twin/Dockerfile
+      target: viewer
+    depends_on:
+      twin:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:6080:6080"
+  ui:
+    image: ${OAMR_UI_PROXY_IMAGE:-openamrobot-ui-proxy:local}
+    build:
+      context: .
+      dockerfile: docker/twin/Dockerfile
+      target: ui
+    depends_on:
+      twin:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5050:5050"
+      - "127.0.0.1:9090:9090"
