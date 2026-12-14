@@ -139,6 +139,8 @@ def main():
         else:
             print('\n'.join('NOTE ' + difference for difference in differences), end='\n' if differences else '')
         providers = package_providers(args.workspace)
+        if not providers:
+            errors.append(f'no package providers discovered in {args.workspace}')
         duplicates = {name: paths for name, paths in providers.items() if len(paths) > 1}
         for name, paths in sorted(duplicates.items()):
             errors.append(f'{name}: provided by {len(paths)} packages: ' + ', '.join(paths))
@@ -146,7 +148,7 @@ def main():
     if errors:
         print('\n'.join('FAIL ' + error for error in errors))
         return 1
-    print('PASS profile pins and package providers')
+    print('PASS profile validation' + (' and package providers' if args.workspace else ''))
     return 0
 
 
