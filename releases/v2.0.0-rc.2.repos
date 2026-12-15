@@ -1,6 +1,6 @@
 # OpenAMRobot v2.0.0-rc.2 qualification draft, updated 2026-12-15.
-# Platform SW 19c62eb is provisional pending the decision on platform-sw #241.
-# Eleven other entries retain their working pins pending freeze confirmation.
+# Platform SW 19c62eb is selected for RC.2; platform-sw #241 is outside this candidate.
+# Six repository pins await owner confirmation; see manifest PR #30.
 # Source packaging lock. Qualification freeze 2026-12-16.
 repositories:
   src/openamrobot-interfaces:
