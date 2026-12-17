@@ -120,3 +120,8 @@ The other 13 pins are unchanged; 11 organization pins still match main and the
 two upstream drivers keep their existing immutable refs. This is a working
 snapshot before the 11 December code freeze, not qualification or acceptance.
 The supported RC.2 Digital Twin profile and qualification evidence are pending.
+
+## RC.2 R1 qualification inputs (17 December 2026)
+
+Upperbody is pinned to a2426e0 after both first-attempt rehearsals passed.
+Platform SW 19c62eb and Interfaces 50ed777 remain the qualification pins.

@@ -1,7 +1,7 @@
 # OpenAMRobot v2.0.0-rc.2 qualification draft, updated 2026-12-15.
 # Platform SW 19c62eb is selected for RC.2; platform-sw #241 is outside this candidate.
 # Five repository pins await owner confirmation; see manifest PR #30.
-# Source packaging lock. Qualification freeze 2026-12-16.
+# R1 qualification inputs frozen for the 2026-12-17 dispatches.
 repositories:
   src/openamrobot-interfaces:
     type: git
@@ -22,7 +22,7 @@ repositories:
   src/openamr-upperbody-sw:
     type: git
     url: https://github.com/openAMRobot/openamr-upperbody-sw.git
-    version: bcc1ccf1c4a8e6a977cbef5588ac9ffc94e0ae6c
+    version: a2426e0a5fd5e08362baad5b843b7c3b72cf1c21
   src/openamrobot-embodied-ai:
     type: git
     url: https://github.com/openAMRobot/openamrobot-embodied-ai.git
