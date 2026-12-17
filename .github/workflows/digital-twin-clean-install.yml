@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'releases/v2.0.0-rc.1-digital-twin.repos'
+      - 'releases/v2.0.0-rc.2-digital-twin.repos'
+      - 'releases/v2.0.0-rc.2.repos'
       - 'tools/bootstrap_digital_twin.sh'
       - 'tools/check_profile.py'
       - '.github/workflows/digital-twin-clean-install.yml'
@@ -32,9 +33,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Published bootstrap procedure
-        run: OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh "$HOME/oamr_dt_ws"
+        run: OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh "$HOME/oamr_dt_ws" releases/v2.0.0-rc.2-digital-twin.repos
       - name: Second run of the bootstrap must also succeed
-        run: OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh "$HOME/oamr_dt_ws"
+        run: OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh "$HOME/oamr_dt_ws" releases/v2.0.0-rc.2-digital-twin.repos
       - name: Headless launch, clock, robot description, TF, drive and lift demo, shutdown, relaunch, arm demo
         shell: bash
         run: |

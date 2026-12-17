@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Supported installation of the OpenAMRobot Digital Twin v2.0.0-rc.1 on Ubuntu 24.04 (noble), x86_64.
+# Supported installation of the OpenAMRobot Digital Twin on Ubuntu 24.04 (noble), x86_64.
 # ROS 2 Jazzy, Gazebo Harmonic, CycloneDDS. The commands and the pinned versions are those of the Baseline 1
 # acceptance workflow of openamr-upperbody-sw. Safe to run again: every step is idempotent.
 #
@@ -14,6 +14,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE="${1:-$HOME/oamr_dt_ws}"
 PROFILE="$(realpath "${2:-$HERE/../releases/v2.0.0-rc.1-digital-twin.repos}")"
 RELEASE="$HERE/../releases/v2.0.0-rc.1.repos"
+if [[ "${PROFILE##*/}" == v2.0.0-rc.2-digital-twin.repos ]]; then
+  RELEASE="$HERE/../releases/v2.0.0-rc.2.repos"
+fi
 
 ROS_APT_SOURCE_VERSION=1.3.0
 GZ_SIM_VENDOR=0.0.13-1noble.20261031.125555
@@ -53,7 +56,7 @@ else
   # packages.ros.org keeps only the newest build of a package. When the tested builds are gone, the current
   # ones are installed and the difference is stated; the release was not qualified on them.
   echo "WARNING: installing the current Gazebo Harmonic vendor builds instead of the tested ones."
-  echo "WARNING: rc.1 was qualified on gz-sim ${GZ_SIM_VENDOR}, gz-tools ${GZ_TOOLS_VENDOR}, sdformat ${SDFORMAT_VENDOR}."
+  echo "WARNING: the pinned Gazebo vendor versions are gz-sim ${GZ_SIM_VENDOR}, gz-tools ${GZ_TOOLS_VENDOR}, sdformat ${SDFORMAT_VENDOR}."
   sudo apt-get install -y ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
 fi
 dpkg-query -W -f='installed: ${Package} ${Version}\n' ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor

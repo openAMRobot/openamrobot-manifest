@@ -124,6 +124,16 @@ hide UI packages or resolve that build issue. Updating a release snapshot
 requires a reviewed PR with explicit replacement SHAs and fresh exact-export
 evidence. Future release versions should get their own `.repos` file.
 
+## RC.2 Digital Twin candidate
+
+Use the [six-repository profile](releases/v2.0.0-rc.2-digital-twin.repos) in a new workspace from the checkout containing this profile:
+
+```sh
+bash tools/bootstrap_digital_twin.sh "$HOME/oamr_rc2_ws" releases/v2.0.0-rc.2-digital-twin.repos
+```
+
+The [full RC.2 inventory](releases/v2.0.0-rc.2.repos) is for archive packaging. Import the Digital Twin profile for the build to avoid the duplicate package documented in [OA-08](https://github.com/openAMRobot/openamrobot-manifest/issues/8).
+
 ## Jazzy source drivers (OA-06)
 
 Both manifests include these source-only dependencies:

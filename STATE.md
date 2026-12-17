@@ -119,9 +119,15 @@ Adds a short "Join the team" box near the top of README.md (QA, DevOps and relea
 The other 13 pins are unchanged; 11 organization pins still match main and the
 two upstream drivers keep their existing immutable refs. This is a working
 snapshot before the 11 December code freeze, not qualification or acceptance.
-The supported RC.2 Digital Twin profile and qualification evidence are pending.
+At this checkpoint the RC.2 Digital Twin profile and qualification evidence were pending.
 
 ## RC.2 R1 qualification inputs (17 December 2026)
 
 Upperbody is pinned to a2426e0 after both first-attempt rehearsals passed.
 Platform SW 19c62eb and Interfaces 50ed777 remain the qualification pins.
+
+## RC.2 Digital Twin clean-install profile
+
+Added the six-source candidate profile and selected it in clean-install CI.
+The bootstrap checks it against the frozen RC.2 inventory. Hosted and independent
+install receipts are pending.
