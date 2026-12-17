@@ -1,10 +1,12 @@
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from check_profile import (ACCEPTANCE_WORKFLOW, MODEL_PINS_FILE, PINS_FILE, acceptance_mismatches,
+from check_profile import (ACCEPTANCE_WORKFLOW, MODEL_PINS_FILE, PINS_FILE, PIN_KEYS, WORKFLOW_VARIABLES,
+                           acceptance_mismatches,
                            duplicate_providers, model_pin_differences, package_providers, release_mismatches)
 from check_release_manifest import load_release
 
@@ -96,6 +98,31 @@ class AcceptanceAgreementTests(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn('PLATFORM_SW_SHA: expected exactly one', errors[0])
 
+
+class ProfileCliTests(unittest.TestCase):
+    def run_profile(self, *args):
+        return subprocess.run([sys.executable, ROOT / 'tools/check_profile.py', PROFILE, *args],
+                              capture_output=True, text=True)
+
+    def test_release_comparison_alone_does_not_claim_provider_validation(self):
+        result = self.run_profile('--release', RELEASE)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('PASS', result.stdout)
+        self.assertNotIn('package providers', result.stdout)
+
+    def test_matching_pins_do_not_excuse_an_empty_workspace(self):
+        profile = load_release(PROFILE)
+        pins = {key: profile[name]['version'] for name, keys in PIN_KEYS.items() for key in keys}
+        workflow = {key: profile[name]['version'] for name, key in WORKFLOW_VARIABLES.items()}
+        with tempfile.TemporaryDirectory() as tmp:
+            upperbody(Path(tmp) / 'src/openamr-upperbody-sw', pins, workflow)
+            result = self.run_profile('--workspace', tmp)
+            self.assertEqual(result.returncode, 1, result.stdout)
+            self.assertIn('FAIL no package providers', result.stdout)
+            package(tmp, 'src/example', 'example')
+            result = self.run_profile('--workspace', tmp)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('checked 1 package names', result.stdout)
 
 class PackageProviderTests(unittest.TestCase):
     def test_two_providers_of_one_package_name_are_reported_with_both_paths(self):
