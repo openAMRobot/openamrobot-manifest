@@ -111,3 +111,23 @@ previous hardware pin and must be given again.
 ## README contributor box (7 December 2026)
 
 Adds a short "Join the team" box near the top of README.md (QA, DevOps and releases track, good first issues, links to botshare.ai/contribute and the contributing guide). Documentation only; no code, dependency or CI change.
+
+## v2.0.0-rc.2 working docs pin (8 December 2026)
+
+`releases/v2.0.0-rc.2.repos` follows openamrobot-docs main from `77295bb` to
+`99626e0`, the file-mode correction after the 8 December documentation refresh.
+The other 13 pins are unchanged; 11 organization pins still match main and the
+two upstream drivers keep their existing immutable refs. This is a working
+snapshot before the 11 December code freeze, not qualification or acceptance.
+At this checkpoint the RC.2 Digital Twin profile and qualification evidence were pending.
+
+## RC.2 R1 qualification inputs (17 December 2026)
+
+Upperbody is pinned to a2426e0 after both first-attempt rehearsals passed.
+Platform SW 19c62eb and Interfaces 50ed777 remain the qualification pins.
+
+## RC.2 Digital Twin clean-install profile
+
+Added the six-source candidate profile and selected it in clean-install CI.
+The bootstrap checks it against the frozen RC.2 inventory. Hosted and independent
+install receipts are pending.
