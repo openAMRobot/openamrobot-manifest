@@ -38,8 +38,13 @@ bash tools/bootstrap_digital_twin.sh ~/oamr_dt_ws
 
 The script adds the ROS 2 apt source, installs ROS 2 Jazzy and the Gazebo Harmonic builds the release was tested on,
 imports the six repositories at their pinned commits, checks the result, installs the dependencies and builds. At the
-end it prints the commands to start the twin. If the tested Gazebo builds are no longer in the apt index it installs the
-current ones and says so.
+end it prints the commands to start the twin.
+
+`packages.ros.org` keeps only the newest build of a package, so a ROS sync can remove the tested Gazebo builds from it.
+The script then takes them from the dated ROS snapshot repository (`snapshots.ros.org`, snapshot 2026-11-16): it
+fetches the snapshot signing key, checks its fingerprint, adds the snapshot as an apt source for this one step and
+removes the source and the key again. Only if neither place has the tested builds does it install the current ones,
+and it says so; the release was not tested on those.
 
 What the script leaves on your machine besides the workspace: the ROS 2 apt source, the installed packages, and an
 `apt-mark hold` on three Gazebo packages (`ros-jazzy-gz-sim-vendor`, `ros-jazzy-gz-tools-vendor`,
@@ -47,7 +52,10 @@ What the script leaves on your machine besides the workspace: the ROS 2 apt sour
 only set when those tested builds were installed; in the fallback case (current builds, with a warning) nothing is
 held. Inspect it with `apt-mark showhold` and release it with
 `sudo apt-mark unhold ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor`.
-`OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh ...` stops with an error instead of falling back.
+When the snapshot was used, the packages `gnupg` and `ca-certificates` are also installed if they were missing; the
+snapshot source and its key are not left behind.
+`OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh ...` stops with an error instead of falling back to the
+current builds.
 
 Now, in every new terminal:
 

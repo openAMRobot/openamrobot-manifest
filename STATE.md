@@ -131,3 +131,23 @@ Platform SW 19c62eb and Interfaces 50ed777 remain the qualification pins.
 Added the six-source candidate profile and selected it in clean-install CI.
 The bootstrap checks it against the frozen RC.2 inventory. Hosted and independent
 install receipts are pending.
+
+## Tested Gazebo builds from the dated ROS snapshot (23 December 2026, issue 40)
+
+A ROS Jazzy sync between 20 and 22 December removed the three pinned Gazebo vendor
+builds from packages.ros.org. Both clean-install jobs then stopped in step 2 of
+`tools/bootstrap_digital_twin.sh` (strict mode), first seen on PR 39 on 22 December.
+The pins are unchanged. When the builds are not in the apt index, the script now
+takes them from the ROS snapshot of 2026-11-16: key checked by fingerprint, source
+added for that step only, source and key removed again. A second run finds the
+builds installed and needs neither place. If neither place has them, strict mode
+still stops and the default mode still installs the current builds with a warning.
+
+Evidence: `tests/test_bootstrap_gazebo_pins.py` runs the script's decisions with
+stand-ins for the system commands (no install, no network). The install itself is
+checked only by the hosted clean-install workflow; see the pull request for its
+result on the head. The snapshot keeps a date for at least six months and its
+signing key expires on 2027-06-01 (both as recorded in openamr-platform-sw PR 163,
+not checked again here), so this source must be replaced before then. Only the three
+pinned packages come from the snapshot; every other package is the current build,
+as before. Simulation tooling only: not hardware, physical or safety evidence.

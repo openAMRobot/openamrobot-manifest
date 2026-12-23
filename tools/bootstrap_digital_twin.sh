@@ -6,8 +6,10 @@
 #   bash tools/bootstrap_digital_twin.sh [WORKSPACE] [PROFILE]
 #
 # WORKSPACE defaults to ~/oamr_dt_ws, PROFILE to releases/v2.0.0-rc.1-digital-twin.repos beside this script.
-# Needs sudo for apt package installation and rosdep init only. OAMR_GZ_PIN=strict makes a missing tested
-# Gazebo build an error instead of a warning (CI uses strict). Simulation only: nothing here is hardware, physical acceptance or safety evidence.
+# Needs sudo for apt package installation and rosdep init only. The tested Gazebo builds come from packages.ros.org
+# or, when a ROS sync has removed them there, from the dated ROS snapshot repository. OAMR_GZ_PIN=strict makes a
+# missing tested Gazebo build an error instead of a warning (CI uses strict). Simulation only: nothing here is
+# hardware, physical acceptance or safety evidence.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -22,6 +24,12 @@ ROS_APT_SOURCE_VERSION=1.3.0
 GZ_SIM_VENDOR=0.0.13-1noble.20261031.125555
 GZ_TOOLS_VENDOR=0.0.8-1noble.20261025.230735
 SDFORMAT_VENDOR=0.0.14-1noble.20261031.120928
+# The ROS snapshot that holds exactly the three builds above (openamr-platform-sw #267). snapshots.ros.org keeps
+# a dated snapshot for at least six months. To move the pins, pick a snapshot date and the builds it lists.
+ROS_SNAPSHOT_DATE=2026-11-16
+ROS_SNAPSHOT_KEY=4B63CF8FDE49746E98FA01DDAD19BAB3CBF125EA
+ROS_SNAPSHOT_LIST=/etc/apt/sources.list.d/oamr-ros-snapshot.list
+ROS_SNAPSHOT_KEYRING=/usr/share/keyrings/oamr-ros-snapshot.gpg
 PACKAGES="openamrobot_build1_scene openamrobot_station_alignment"
 
 step() { printf '\n=== %s\n' "$*"; }
@@ -40,24 +48,90 @@ sudo apt-get install -y ros-jazzy-ros-base ros-dev-tools python3-vcstool
 sudo rosdep init 2> /dev/null || echo "rosdep init: already initialized"
 
 step "2/6 Gazebo Harmonic, pinned vendor builds"
+GZ_PINS=("ros-jazzy-gz-sim-vendor=${GZ_SIM_VENDOR}" "ros-jazzy-gz-tools-vendor=${GZ_TOOLS_VENDOR}" "ros-jazzy-sdformat-vendor=${SDFORMAT_VENDOR}")
+
+# True when all three tested builds are already installed, so a second run needs no package index at all.
+pins_installed() {
+  local spec
+  for spec in "${GZ_PINS[@]}"; do
+    [ "$(dpkg-query -W -f='${db:Status-Status} ${Version}' "${spec%%=*}" 2> /dev/null)" = "installed ${spec#*=}" ] || return 1
+  done
+}
+
+# True when all three tested builds are in the apt index; names the missing ones.
+pins_in_index() {
+  local spec versions missing=0
+  for spec in "${GZ_PINS[@]}"; do
+    versions="$(apt-cache madison "${spec%%=*}" | awk '{print $3}')"
+    grep -qxF "${spec#*=}" <<< "$versions" || { missing=1; echo "not in the apt index: $spec"; }
+  done
+  return "$missing"
+}
+
+# packages.ros.org keeps only the newest build of a package. The dated ROS snapshot repository keeps the builds
+# of that day. Its source is added for this step only, with its signing key checked by fingerprint, and removed again.
+add_ros_snapshot() {
+  local tmp fpr
+  echo "Adding the ROS snapshot of ${ROS_SNAPSHOT_DATE} for this step: it holds the tested Gazebo builds."
+  sudo apt-get install -y ca-certificates gnupg || return 1
+  tmp="$(mktemp -d)" || return 1
+  mkdir -m 700 "$tmp/gnupg" || return 1
+  curl --fail --silent --show-error --location --retry 5 --retry-delay 5 -o "$tmp/key.asc" \
+    "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x${ROS_SNAPSHOT_KEY}" || { rm -rf "$tmp"; return 1; }
+  gpg --homedir "$tmp/gnupg" --batch --yes --dearmor -o "$tmp/key.gpg" "$tmp/key.asc" || { rm -rf "$tmp"; return 1; }
+  fpr="$(gpg --homedir "$tmp/gnupg" --batch --show-keys --with-colons "$tmp/key.gpg" | awk -F: '$1=="fpr"{print $10; exit}')"
+  if [ "$fpr" != "$ROS_SNAPSHOT_KEY" ]; then
+    echo "The snapshot key fingerprint '${fpr}' is not ${ROS_SNAPSHOT_KEY}: the snapshot is not used." >&2
+    rm -rf "$tmp"
+    return 1
+  fi
+  sudo install -m 0644 "$tmp/key.gpg" "$ROS_SNAPSHOT_KEYRING" || { rm -rf "$tmp"; return 1; }
+  rm -rf "$tmp"
+  echo "deb [signed-by=${ROS_SNAPSHOT_KEYRING}] http://snapshots.ros.org/jazzy/${ROS_SNAPSHOT_DATE}/ubuntu noble main" \
+    | sudo tee "$ROS_SNAPSHOT_LIST" > /dev/null || return 1
+  sudo apt-get update || return 1
+}
+
+remove_ros_snapshot() {
+  sudo rm -f "$ROS_SNAPSHOT_LIST" "$ROS_SNAPSHOT_KEYRING"
+  sudo apt-get update
+}
+
 sudo apt-mark unhold ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor > /dev/null 2>&1 || true
-pinned_available=1
-for spec in "ros-jazzy-gz-sim-vendor=${GZ_SIM_VENDOR}" "ros-jazzy-gz-tools-vendor=${GZ_TOOLS_VENDOR}" "ros-jazzy-sdformat-vendor=${SDFORMAT_VENDOR}"; do
-  apt-cache madison "${spec%%=*}" | awk '{print $3}' | grep -qxF "${spec#*=}" || { pinned_available=0; echo "not in the apt index: $spec"; }
-done
-if [ "$pinned_available" -eq 1 ]; then
-  sudo apt-get install -y --allow-downgrades \
-    "ros-jazzy-gz-sim-vendor=${GZ_SIM_VENDOR}" "ros-jazzy-gz-tools-vendor=${GZ_TOOLS_VENDOR}" "ros-jazzy-sdformat-vendor=${SDFORMAT_VENDOR}"
+snapshot_added=0
+if pins_installed; then
+  echo "The tested Gazebo vendor builds are already installed."
   sudo apt-mark hold ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
-elif [ "${OAMR_GZ_PIN:-warn}" = "strict" ]; then
-  echo "ERROR: the tested Gazebo vendor builds are no longer in the apt index and OAMR_GZ_PIN=strict." >&2
-  exit 1
 else
-  # packages.ros.org keeps only the newest build of a package. When the tested builds are gone, the current
-  # ones are installed and the difference is stated; the release was not qualified on them.
-  echo "WARNING: installing the current Gazebo Harmonic vendor builds instead of the tested ones."
-  echo "WARNING: the pinned Gazebo vendor versions are gz-sim ${GZ_SIM_VENDOR}, gz-tools ${GZ_TOOLS_VENDOR}, sdformat ${SDFORMAT_VENDOR}."
-  sudo apt-get install -y ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
+  pinned_available=1
+  if ! pins_in_index; then
+    pinned_available=0
+    snapshot_added=1
+    if add_ros_snapshot && pins_in_index; then
+      pinned_available=1
+    else
+      echo "WARNING: the ROS snapshot of ${ROS_SNAPSHOT_DATE} did not provide the tested Gazebo builds."
+    fi
+  fi
+  if [ "$pinned_available" -eq 1 ]; then
+    sudo apt-get install -y --allow-downgrades "${GZ_PINS[@]}"
+    sudo apt-mark hold ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
+  elif [ "${OAMR_GZ_PIN:-warn}" = "strict" ]; then
+    remove_ros_snapshot || true
+    echo "ERROR: the tested Gazebo vendor builds are in neither the apt index nor the ROS snapshot of ${ROS_SNAPSHOT_DATE}, and OAMR_GZ_PIN=strict." >&2
+    exit 1
+  else
+    # Neither source has the tested builds: the current ones are installed and the difference is stated; the
+    # release was not qualified on them.
+    echo "WARNING: installing the current Gazebo Harmonic vendor builds instead of the tested ones."
+    echo "WARNING: the pinned Gazebo vendor versions are gz-sim ${GZ_SIM_VENDOR}, gz-tools ${GZ_TOOLS_VENDOR}, sdformat ${SDFORMAT_VENDOR}."
+    remove_ros_snapshot
+    snapshot_added=0
+    sudo apt-get install -y ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
+  fi
+fi
+if [ "$snapshot_added" -eq 1 ]; then
+  remove_ros_snapshot
 fi
 dpkg-query -W -f='installed: ${Package} ${Version}\n' ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
 
