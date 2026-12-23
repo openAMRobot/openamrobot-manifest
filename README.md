@@ -43,7 +43,8 @@ end it prints the commands to start the twin.
 `packages.ros.org` keeps only the newest build of a package, so a ROS sync can remove the tested Gazebo builds from it.
 The script then takes them from the dated ROS snapshot repository (`snapshots.ros.org`, snapshot 2026-11-16): it
 fetches the snapshot signing key, checks its fingerprint, adds the snapshot as an apt source for this one step and
-removes the source and the key again. Only if neither place has the tested builds does it install the current ones,
+removes the source and the key again. In that step the Gazebo libraries (`ros-jazzy-gz-*-vendor`) come from the same
+snapshot, so the set matches the one the release was tested on. Only if neither place has the tested builds does it install the current ones,
 and it says so; the release was not tested on those.
 
 What the script leaves on your machine besides the workspace: the ROS 2 apt source, the installed packages, and an

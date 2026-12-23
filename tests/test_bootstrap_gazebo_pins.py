@@ -6,6 +6,7 @@ folder is written: the stand-in for sudo redirects /etc and /usr/share into that
 This checks the script's decisions only. The install itself is checked by the clean install
 workflow.
 """
+import fnmatch
 import os
 import stat
 import subprocess
@@ -24,6 +25,7 @@ PINS = {
 }
 SNAPSHOT_LIST = 'etc/apt/sources.list.d/oamr-ros-snapshot.list'
 SNAPSHOT_KEYRING = 'usr/share/keyrings/oamr-ros-snapshot.gpg'
+SNAPSHOT_PREFS = 'etc/apt/preferences.d/oamr-ros-snapshot'
 REACHED_STEP_3 = 99
 
 STAND_INS = {
@@ -39,6 +41,9 @@ exec "${args[@]}"
     'apt-get': r'''
 echo "apt-get $*" >> "$T_LOG"
 if [ "$1" = install ]; then
+  if [[ "$*" == *ros-jazzy-gz-sim-vendor=* ]]; then
+    cat "$T_ROOT/etc/apt/preferences.d/oamr-ros-snapshot" > "$T_STATE/prefs-at-install" 2> /dev/null || true
+  fi
   for a in "$@"; do
     case "$a" in
       ros-jazzy-*=*) echo "${a#*=}" > "$T_STATE/${a%%=*}";;
@@ -140,6 +145,7 @@ class BootstrapGazeboPinTests(unittest.TestCase):
     def assert_no_snapshot_left(self):
         self.assertFalse((self.tmp / 'root' / SNAPSHOT_LIST).exists(), 'the snapshot apt source must be removed again')
         self.assertFalse((self.tmp / 'root' / SNAPSHOT_KEYRING).exists(), 'the snapshot key must be removed again')
+        self.assertFalse((self.tmp / 'root' / SNAPSHOT_PREFS).exists(), 'the snapshot apt preference must be removed again')
 
     def pinned_install(self, calls):
         return [c for c in calls if c.startswith('apt-get install') and all(f'{p}={v}' in c for p, v in PINS.items())]
@@ -153,6 +159,22 @@ class BootstrapGazeboPinTests(unittest.TestCase):
         self.assertTrue(any(f'search=0x{KEY}' in c for c in calls if c.startswith('curl')), 'the key is fetched by its full fingerprint')
         self.assertIn('ROS snapshot of 2026-11-16', result.stdout)
         self.assert_no_snapshot_left()
+
+    def test_the_gazebo_libraries_come_from_the_snapshot_too_but_not_gz_ros2_control(self):
+        result, _ = self.run_script(strict=True)
+        self.assertEqual(result.returncode, REACHED_STEP_3, result.stdout + result.stderr)
+        fields = dict(line.split(': ', 1) for line in
+                      (self.tmp / 'state/prefs-at-install').read_text(encoding='utf-8').splitlines() if line)
+        self.assertEqual(fields.get('Pin'), 'origin snapshots.ros.org')
+        self.assertGreater(int(fields.get('Pin-Priority', 0)), 1000, 'above 1000, so apt may also downgrade')
+
+        def from_snapshot(package):
+            return any(fnmatch.fnmatchcase(package, pattern) for pattern in fields['Package'].split())
+
+        for package in (*PINS, 'ros-jazzy-gz-transport-vendor', 'ros-jazzy-gz-physics-vendor', 'ros-jazzy-gz-sensors-vendor'):
+            self.assertTrue(from_snapshot(package), package)
+        for package in ('ros-jazzy-gz-ros2-control', 'ros-jazzy-ros-gz-sim', 'ros-jazzy-navigation2'):
+            self.assertFalse(from_snapshot(package), package)
 
     def test_a_second_run_needs_neither_index_nor_snapshot(self):
         self.run_script(strict=True)

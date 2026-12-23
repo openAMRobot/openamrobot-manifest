@@ -148,6 +148,9 @@ stand-ins for the system commands (no install, no network). The install itself i
 checked only by the hosted clean-install workflow; see the pull request for its
 result on the head. The snapshot keeps a date for at least six months and its
 signing key expires on 2027-06-01 (both as recorded in openamr-platform-sw PR 163,
-not checked again here), so this source must be replaced before then. Only the three
-pinned packages come from the snapshot; every other package is the current build,
-as before. Simulation tooling only: not hardware, physical or safety evidence.
+not checked again here), so this source must be replaced before then. While the
+snapshot is in use, apt takes all `ros-jazzy-gz-*-vendor` packages from it, not only
+the three pinned ones: that is the Gazebo set of the last green clean install before
+the sync (20 December, run 50695307776). Everything else, including
+`ros-jazzy-gz-ros2-control`, is the current build. Simulation tooling only: not
+hardware, physical or safety evidence.

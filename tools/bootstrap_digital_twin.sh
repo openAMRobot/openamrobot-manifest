@@ -30,6 +30,10 @@ ROS_SNAPSHOT_DATE=2026-11-16
 ROS_SNAPSHOT_KEY=4B63CF8FDE49746E98FA01DDAD19BAB3CBF125EA
 ROS_SNAPSHOT_LIST=/etc/apt/sources.list.d/oamr-ros-snapshot.list
 ROS_SNAPSHOT_KEYRING=/usr/share/keyrings/oamr-ros-snapshot.gpg
+ROS_SNAPSHOT_PREFS=/etc/apt/preferences.d/oamr-ros-snapshot
+# The Gazebo libraries come from the same snapshot as the three builds, so the whole set is the tested one. The
+# pattern leaves out ros-jazzy-gz-ros2-control, which must match the ros2_control of the main index.
+ROS_SNAPSHOT_PACKAGES="ros-jazzy-gz-*-vendor ros-jazzy-sdformat-vendor"
 PACKAGES="openamrobot_build1_scene openamrobot_station_alignment"
 
 step() { printf '\n=== %s\n' "$*"; }
@@ -70,6 +74,7 @@ pins_in_index() {
 
 # packages.ros.org keeps only the newest build of a package. The dated ROS snapshot repository keeps the builds
 # of that day. Its source is added for this step only, with its signing key checked by fingerprint, and removed again.
+# While it is there, apt takes the Gazebo libraries from it too, not only the three pinned packages.
 add_ros_snapshot() {
   local tmp fpr
   echo "Adding the ROS snapshot of ${ROS_SNAPSHOT_DATE} for this step: it holds the tested Gazebo builds."
@@ -89,11 +94,13 @@ add_ros_snapshot() {
   rm -rf "$tmp"
   echo "deb [signed-by=${ROS_SNAPSHOT_KEYRING}] http://snapshots.ros.org/jazzy/${ROS_SNAPSHOT_DATE}/ubuntu noble main" \
     | sudo tee "$ROS_SNAPSHOT_LIST" > /dev/null || return 1
+  printf 'Package: %s\nPin: origin snapshots.ros.org\nPin-Priority: 1001\n' "$ROS_SNAPSHOT_PACKAGES" \
+    | sudo tee "$ROS_SNAPSHOT_PREFS" > /dev/null || return 1
   sudo apt-get update || return 1
 }
 
 remove_ros_snapshot() {
-  sudo rm -f "$ROS_SNAPSHOT_LIST" "$ROS_SNAPSHOT_KEYRING"
+  sudo rm -f "$ROS_SNAPSHOT_LIST" "$ROS_SNAPSHOT_PREFS" "$ROS_SNAPSHOT_KEYRING"
   sudo apt-get update
 }
 
