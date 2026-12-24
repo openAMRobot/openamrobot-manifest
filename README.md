@@ -47,6 +47,10 @@ removes the source and the key again. In that step the Gazebo libraries (`ros-ja
 snapshot, so the set matches the one the release was tested on. Only if neither place has the tested builds does it install the current ones,
 and it says so; the release was not tested on those.
 
+If the script fails or you press Ctrl-C while the snapshot is in use, it removes the source, the key and the apt
+preference before it stops. Only a hard kill or a power cut can leave them behind. The next run then stops at the start
+and prints the command that removes them. It never deletes a file that it did not create itself.
+
 What the script leaves on your machine besides the workspace: the ROS 2 apt source, the installed packages, and an
 `apt-mark hold` on three Gazebo packages (`ros-jazzy-gz-sim-vendor`, `ros-jazzy-gz-tools-vendor`,
 `ros-jazzy-sdformat-vendor`). The hold keeps `apt upgrade` from replacing the builds the release was tested on. It is
@@ -54,7 +58,7 @@ only set when those tested builds were installed; in the fallback case (current 
 held. Inspect it with `apt-mark showhold` and release it with
 `sudo apt-mark unhold ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor`.
 When the snapshot was used, the packages `gnupg` and `ca-certificates` are also installed if they were missing; the
-snapshot source and its key are not left behind.
+snapshot source, its key and its apt preference are not left behind.
 `OAMR_GZ_PIN=strict bash tools/bootstrap_digital_twin.sh ...` stops with an error instead of falling back to the
 current builds.
 

@@ -142,6 +142,10 @@ takes them from the ROS snapshot of 2026-11-16: key checked by fingerprint, sour
 added for that step only, source and key removed again. A second run finds the
 builds installed and needs neither place. If neither place has them, strict mode
 still stops and the default mode still installs the current builds with a warning.
+An exit handler removes the source, the key and the apt preference on any failure and
+on HUP, INT and TERM, keeps the exit status, and removes only files this run created
+(review of 24 December on PR 41). If one of the three files is there at the start, the
+script stops and names the command that removes them.
 
 Evidence: `tests/test_bootstrap_gazebo_pins.py` runs the script's decisions with
 stand-ins for the system commands (no install, no network). The install itself is

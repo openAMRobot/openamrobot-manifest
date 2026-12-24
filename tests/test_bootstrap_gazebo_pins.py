@@ -36,13 +36,21 @@ for a in "$@"; do
   case "$a" in /etc/*|/usr/share/*) mkdir -p "$(dirname "$T_ROOT$a")"; a="$T_ROOT$a";; esac
   args+=("$a")
 done
+if [ "$1" = rm ]; then echo "sudo $*" >> "$T_LOG"; fi
 exec "${args[@]}"
 ''',
     'apt-get': r'''
 echo "apt-get $*" >> "$T_LOG"
+if [ "$1" = update ] && [ "$T_FAULT" = install-and-cleanup-update ] && [ -f "$T_STATE/fault-hit" ]; then exit 55; fi
 if [ "$1" = install ]; then
   if [[ "$*" == *ros-jazzy-gz-sim-vendor=* ]]; then
     cat "$T_ROOT/etc/apt/preferences.d/oamr-ros-snapshot" > "$T_STATE/prefs-at-install" 2> /dev/null || true
+    (cd "$T_ROOT" && find etc usr -type f 2> /dev/null | sort) > "$T_STATE/files-at-install"
+    # $PPID is the install script itself: the stand-in for sudo replaces itself with this one.
+    case "$T_FAULT" in
+      install|install-and-cleanup-update) touch "$T_STATE/fault-hit"; exit 100;;
+      HUP|INT|TERM) kill -s "$T_FAULT" "$PPID"; exit 0;;
+    esac
   fi
   for a in "$@"; do
     case "$a" in
@@ -92,7 +100,7 @@ elif [[ "$*" == *--show-keys* ]]; then
   echo "fpr:::::::::0000000000000000000000000000000000000001:"
 fi
 ''',
-    'apt-mark': 'echo "apt-mark $*" >> "$T_LOG"\n',
+    'apt-mark': 'echo "apt-mark $*" >> "$T_LOG"\nif [ "$1" = hold ] && [ "$T_FAULT" = hold ]; then exit 7; fi\n',
     'add-apt-repository': 'exit 0\n',
     'dpkg': 'exit 0\n',
     'rosdep': 'exit 0\n',
@@ -104,7 +112,7 @@ class BootstrapGazeboPinTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
-        for name in ('bin', 'state', 'root', 'home'):
+        for name in ('bin', 'state', 'root', 'home', 'tmp'):
             (self.tmp / name).mkdir()
         for name, body in STAND_INS.items():
             path = self.tmp / 'bin' / name
@@ -116,7 +124,7 @@ class BootstrapGazeboPinTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def run_script(self, *, strict=True, main_has=False, snapshot_has=True, fingerprint=KEY, curl_fails=False):
+    def run_script(self, *, strict=True, main_has=False, snapshot_has=True, fingerprint=KEY, curl_fails=False, fault=''):
         env = {
             'PATH': f"{self.tmp / 'bin'}:{os.environ['PATH']}",
             'HOME': str(self.tmp / 'home'),
@@ -127,6 +135,8 @@ class BootstrapGazeboPinTests(unittest.TestCase):
             'T_SNAPSHOT_HAS': '1' if snapshot_has else '0',
             'T_FINGERPRINT': fingerprint,
             'T_CURL_FAILS': '1' if curl_fails else '0',
+            'T_FAULT': fault,
+            'TMPDIR': str(self.tmp / 'tmp'),
         }
         if strict:
             env['OAMR_GZ_PIN'] = 'strict'
@@ -230,6 +240,54 @@ class BootstrapGazeboPinTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('OAMR_GZ_PIN=strict', result.stderr)
         self.assert_no_snapshot_left()
+
+    def assert_stopped_and_cleaned(self, result, calls, status):
+        self.assertEqual(result.returncode, status, result.stdout + result.stderr)
+        # Not vacuous: all three files were there when the fault came.
+        self.assertEqual((self.tmp / 'state/files-at-install').read_text(encoding='utf-8').split(),
+                         sorted([SNAPSHOT_LIST, SNAPSHOT_KEYRING, SNAPSHOT_PREFS]))
+        self.assert_no_snapshot_left()
+        self.assertEqual(calls[-1], 'apt-get update', 'the apt index is refreshed after the removal')
+        self.assertEqual(list((self.tmp / 'tmp').iterdir()), [], 'the temporary folder of the key is removed')
+        self.assertIn(f'stops with status {status}', result.stderr)
+
+    def test_a_failure_after_the_snapshot_is_enabled_cleans_up_and_keeps_its_status(self):
+        for fault, status in (('install', 100), ('hold', 7)):
+            for strict in (True, False):
+                with self.subTest(fault=fault, strict=strict):
+                    for path in (self.tmp / 'state').glob('ros-jazzy-*'):
+                        path.unlink()
+                    result, calls = self.run_script(strict=strict, fault=fault)
+                    self.assert_stopped_and_cleaned(result, calls, status)
+
+    def test_an_interruption_after_the_snapshot_is_enabled_cleans_up(self):
+        for signal, status in (('HUP', 129), ('INT', 130), ('TERM', 143)):
+            with self.subTest(signal=signal):
+                result, calls = self.run_script(strict=True, fault=signal)
+                self.assert_stopped_and_cleaned(result, calls, status)
+
+    def test_a_failing_cleanup_does_not_hide_the_first_error(self):
+        result, calls = self.run_script(strict=True, fault='install-and-cleanup-update')
+        self.assert_stopped_and_cleaned(result, calls, 100)
+        self.assertIn('the cleanup did not finish', result.stderr)
+
+    def test_a_failure_without_the_snapshot_removes_nothing(self):
+        result, calls = self.run_script(strict=True, main_has=True, fault='install')
+        self.assertEqual(result.returncode, 100, result.stdout + result.stderr)
+        self.assertFalse([c for c in calls if c.startswith('sudo rm')])
+
+    def test_a_file_of_someone_else_stops_the_script_and_is_kept(self):
+        for name in (SNAPSHOT_LIST, SNAPSHOT_PREFS, SNAPSHOT_KEYRING):
+            with self.subTest(name=name):
+                path = self.tmp / 'root' / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('not from this run', encoding='utf-8')
+                result, calls = self.run_script(strict=False)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(f'/{name} is already there', result.stderr)
+                self.assertEqual(calls, [], 'nothing is installed, updated or removed')
+                self.assertEqual(path.read_text(encoding='utf-8'), 'not from this run')
+                path.unlink()
 
 
 if __name__ == '__main__':

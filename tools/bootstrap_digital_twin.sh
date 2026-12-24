@@ -38,6 +38,50 @@ PACKAGES="openamrobot_build1_scene openamrobot_station_alignment"
 
 step() { printf '\n=== %s\n' "$*"; }
 
+# The snapshot files this run has created, and its temporary folder for the key. Whatever ends the script, on_exit
+# removes them and keeps the exit status. A file that was there before is never removed: the script stops instead.
+SNAPSHOT_CREATED=()
+SNAPSHOT_TMP=
+
+# create_snapshot_file PATH: takes note of the file, then writes stdin to it. Never in a pipeline: the note would be
+# made in a subshell and lost.
+create_snapshot_file() {
+  if sudo test -e "$1"; then echo "$1 is already there." >&2; return 1; fi
+  SNAPSHOT_CREATED+=("$1")
+  sudo tee "$1" > /dev/null || return 1
+  sudo chmod 0644 "$1"
+}
+
+remove_ros_snapshot() {
+  [ "${#SNAPSHOT_CREATED[@]}" -gt 0 ] || return 0
+  sudo rm -f "${SNAPSHOT_CREATED[@]}" || return 1
+  SNAPSHOT_CREATED=()
+  sudo apt-get update
+}
+
+on_exit() {
+  local status=$?
+  trap '' HUP INT TERM  # a second Ctrl-C must not stop the removal
+  [ -z "$SNAPSHOT_TMP" ] || rm -rf "$SNAPSHOT_TMP" || true
+  if [ "${#SNAPSHOT_CREATED[@]}" -gt 0 ]; then
+    echo "The script stops with status ${status}: removing the ROS snapshot source, its key and its apt preference." >&2
+    remove_ros_snapshot || echo "WARNING: the cleanup did not finish. Run: sudo rm -f ${ROS_SNAPSHOT_LIST} ${ROS_SNAPSHOT_PREFS} ${ROS_SNAPSHOT_KEYRING} && sudo apt-get update" >&2
+  fi
+  exit "$status"
+}
+trap on_exit EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+for file in "$ROS_SNAPSHOT_LIST" "$ROS_SNAPSHOT_PREFS" "$ROS_SNAPSHOT_KEYRING"; do
+  if sudo test -e "$file"; then
+    echo "ERROR: ${file} is already there. An earlier run was killed before it could clean up, or someone else made the file." >&2
+    echo "If you do not need it, run this and start again: sudo rm -f ${ROS_SNAPSHOT_LIST} ${ROS_SNAPSHOT_PREFS} ${ROS_SNAPSHOT_KEYRING} && sudo apt-get update" >&2
+    exit 1
+  fi
+done
+
 step "1/6 ROS 2 Jazzy from packages.ros.org"
 sudo apt-get update
 sudo apt-get install -y curl locales software-properties-common python3-pip
@@ -79,29 +123,23 @@ add_ros_snapshot() {
   local tmp fpr
   echo "Adding the ROS snapshot of ${ROS_SNAPSHOT_DATE} for this step: it holds the tested Gazebo builds."
   sudo apt-get install -y ca-certificates gnupg || return 1
-  tmp="$(mktemp -d)" || return 1
+  SNAPSHOT_TMP="$(mktemp -d)" || return 1
+  tmp="$SNAPSHOT_TMP"
   mkdir -m 700 "$tmp/gnupg" || return 1
   curl --fail --silent --show-error --location --retry 5 --retry-delay 5 -o "$tmp/key.asc" \
-    "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x${ROS_SNAPSHOT_KEY}" || { rm -rf "$tmp"; return 1; }
-  gpg --homedir "$tmp/gnupg" --batch --yes --dearmor -o "$tmp/key.gpg" "$tmp/key.asc" || { rm -rf "$tmp"; return 1; }
+    "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x${ROS_SNAPSHOT_KEY}" || return 1
+  gpg --homedir "$tmp/gnupg" --batch --yes --dearmor -o "$tmp/key.gpg" "$tmp/key.asc" || return 1
   fpr="$(gpg --homedir "$tmp/gnupg" --batch --show-keys --with-colons "$tmp/key.gpg" | awk -F: '$1=="fpr"{print $10; exit}')"
   if [ "$fpr" != "$ROS_SNAPSHOT_KEY" ]; then
     echo "The snapshot key fingerprint '${fpr}' is not ${ROS_SNAPSHOT_KEY}: the snapshot is not used." >&2
-    rm -rf "$tmp"
     return 1
   fi
-  sudo install -m 0644 "$tmp/key.gpg" "$ROS_SNAPSHOT_KEYRING" || { rm -rf "$tmp"; return 1; }
-  rm -rf "$tmp"
-  echo "deb [signed-by=${ROS_SNAPSHOT_KEYRING}] http://snapshots.ros.org/jazzy/${ROS_SNAPSHOT_DATE}/ubuntu noble main" \
-    | sudo tee "$ROS_SNAPSHOT_LIST" > /dev/null || return 1
-  printf 'Package: %s\nPin: origin snapshots.ros.org\nPin-Priority: 1001\n' "$ROS_SNAPSHOT_PACKAGES" \
-    | sudo tee "$ROS_SNAPSHOT_PREFS" > /dev/null || return 1
+  create_snapshot_file "$ROS_SNAPSHOT_KEYRING" < "$tmp/key.gpg" || return 1
+  create_snapshot_file "$ROS_SNAPSHOT_LIST" \
+    <<< "deb [signed-by=${ROS_SNAPSHOT_KEYRING}] http://snapshots.ros.org/jazzy/${ROS_SNAPSHOT_DATE}/ubuntu noble main" || return 1
+  create_snapshot_file "$ROS_SNAPSHOT_PREFS" \
+    <<< "Package: ${ROS_SNAPSHOT_PACKAGES}"$'\nPin: origin snapshots.ros.org\nPin-Priority: 1001' || return 1
   sudo apt-get update || return 1
-}
-
-remove_ros_snapshot() {
-  sudo rm -f "$ROS_SNAPSHOT_LIST" "$ROS_SNAPSHOT_PREFS" "$ROS_SNAPSHOT_KEYRING"
-  sudo apt-get update
 }
 
 sudo apt-mark unhold ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor > /dev/null 2>&1 || true
