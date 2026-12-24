@@ -131,3 +131,32 @@ Platform SW 19c62eb and Interfaces 50ed777 remain the qualification pins.
 Added the six-source candidate profile and selected it in clean-install CI.
 The bootstrap checks it against the frozen RC.2 inventory. Hosted and independent
 install receipts are pending.
+
+## Tested Gazebo builds from the dated ROS snapshot (23 December 2026, issue 40)
+
+A ROS Jazzy sync between 20 and 22 December removed the three pinned Gazebo vendor
+builds from packages.ros.org. Both clean-install jobs then stopped in step 2 of
+`tools/bootstrap_digital_twin.sh` (strict mode), first seen on PR 39 on 22 December.
+The pins are unchanged. When the builds are not in the apt index, the script now
+takes them from the ROS snapshot of 2026-11-16: key checked by fingerprint, source
+added for that step only, source and key removed again. A second run finds the
+builds installed and needs neither place. If neither place has them, strict mode
+still stops and the default mode still installs the current builds with a warning.
+An exit handler removes the source, the key and the apt preference on any failure and
+on HUP, INT and TERM, keeps the exit status, and removes only files this run created
+(review of 24 December on PR 41). If one of the three files is there at the start, the
+script stops and names the command that removes them. An exclusive lock on
+`/etc/apt/sources.list.d` (`flock`, no lock file) is held from the start until that
+cleanup, so a second run stops instead of sharing or removing the files.
+
+Evidence: `tests/test_bootstrap_gazebo_pins.py` runs the script's decisions with
+stand-ins for the system commands (no install, no network). The install itself is
+checked only by the hosted clean-install workflow; see the pull request for its
+result on the head. The snapshot keeps a date for at least six months and its
+signing key expires on 2027-06-01 (both as recorded in openamr-platform-sw PR 163,
+not checked again here), so this source must be replaced before then. While the
+snapshot is in use, apt takes all `ros-jazzy-gz-*-vendor` packages from it, not only
+the three pinned ones: that is the Gazebo set of the last green clean install before
+the sync (20 December, run 50695307776). Everything else, including
+`ros-jazzy-gz-ros2-control`, is the current build. Simulation tooling only: not
+hardware, physical or safety evidence.
