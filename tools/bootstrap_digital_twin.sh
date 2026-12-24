@@ -38,6 +38,15 @@ PACKAGES="openamrobot_build1_scene openamrobot_station_alignment"
 
 step() { printf '\n=== %s\n' "$*"; }
 
+# One run at a time, from here until the snapshot is removed again in step 2. The lock is on the apt source folder:
+# every user can read it, it is always there, and no lock file is left behind. It ends with the script at the latest.
+LOCK_TARGET=/etc/apt/sources.list.d
+exec {LOCK_FD}< "$LOCK_TARGET"
+if ! flock --exclusive --nonblock "$LOCK_FD"; then
+  echo "ERROR: another run of this script is installing packages on this machine. Wait until it is done, then start again." >&2
+  exit 1
+fi
+
 # The snapshot files this run has created, and its temporary folder for the key. Whatever ends the script, on_exit
 # removes them and keeps the exit status. A file that was there before is never removed: the script stops instead.
 SNAPSHOT_CREATED=()
@@ -178,6 +187,7 @@ fi
 if [ "$snapshot_added" -eq 1 ]; then
   remove_ros_snapshot
 fi
+flock --unlock "$LOCK_FD"
 dpkg-query -W -f='installed: ${Package} ${Version}\n' ros-jazzy-gz-sim-vendor ros-jazzy-gz-tools-vendor ros-jazzy-sdformat-vendor
 
 step "3/6 Import the pinned sources into ${WORKSPACE}"

@@ -145,7 +145,9 @@ still stops and the default mode still installs the current builds with a warnin
 An exit handler removes the source, the key and the apt preference on any failure and
 on HUP, INT and TERM, keeps the exit status, and removes only files this run created
 (review of 24 December on PR 41). If one of the three files is there at the start, the
-script stops and names the command that removes them.
+script stops and names the command that removes them. An exclusive lock on
+`/etc/apt/sources.list.d` (`flock`, no lock file) is held from the start until that
+cleanup, so a second run stops instead of sharing or removing the files.
 
 Evidence: `tests/test_bootstrap_gazebo_pins.py` runs the script's decisions with
 stand-ins for the system commands (no install, no network). The install itself is

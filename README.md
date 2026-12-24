@@ -49,7 +49,8 @@ and it says so; the release was not tested on those.
 
 If the script fails or you press Ctrl-C while the snapshot is in use, it removes the source, the key and the apt
 preference before it stops. Only a hard kill or a power cut can leave them behind. The next run then stops at the start
-and prints the command that removes them. It never deletes a file that it did not create itself.
+and prints the command that removes them. It never deletes a file that it did not create itself. Only one run at a time
+can install the packages: a second run on the same machine stops with a message until step 2 of the first is done.
 
 What the script leaves on your machine besides the workspace: the ROS 2 apt source, the installed packages, and an
 `apt-mark hold` on three Gazebo packages (`ros-jazzy-gz-sim-vendor`, `ros-jazzy-gz-tools-vendor`,

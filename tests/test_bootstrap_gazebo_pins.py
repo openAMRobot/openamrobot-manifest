@@ -27,6 +27,20 @@ SNAPSHOT_LIST = 'etc/apt/sources.list.d/oamr-ros-snapshot.list'
 SNAPSHOT_KEYRING = 'usr/share/keyrings/oamr-ros-snapshot.gpg'
 SNAPSHOT_PREFS = 'etc/apt/preferences.d/oamr-ros-snapshot'
 REACHED_STEP_3 = 99
+LOCK_LINE = 'LOCK_TARGET=/etc/apt/sources.list.d\n'
+
+# Starts a second run while the first one waits, and keeps what it did and what it did to the files.
+SECOND_RUN = r'''
+second_run() {
+  [ "$T_SECOND_RUN_AT" = "$1" ] || return 0
+  export T_SECOND_RUN_AT= T_LOG="$T_STATE/second.log"
+  : > "$T_LOG"
+  (cd "$T_ROOT" && find etc usr -type f -exec cksum {} + 2> /dev/null | sort) > "$T_STATE/files-before-second"
+  bash "$T_SCRIPT" "$T_ROOT/ws2" "$T_PROFILE" > /dev/null 2> "$T_STATE/second.err"
+  echo $? > "$T_STATE/second.status"
+  (cd "$T_ROOT" && find etc usr -type f -exec cksum {} + 2> /dev/null | sort) > "$T_STATE/files-after-second"
+}
+'''
 
 STAND_INS = {
     # Runs the command, with /etc and /usr/share paths moved into the temporary folder.
@@ -46,6 +60,7 @@ if [ "$1" = install ]; then
   if [[ "$*" == *ros-jazzy-gz-sim-vendor=* ]]; then
     cat "$T_ROOT/etc/apt/preferences.d/oamr-ros-snapshot" > "$T_STATE/prefs-at-install" 2> /dev/null || true
     (cd "$T_ROOT" && find etc usr -type f 2> /dev/null | sort) > "$T_STATE/files-at-install"
+    (second_run pinned-install)
     # $PPID is the install script itself: the stand-in for sudo replaces itself with this one.
     case "$T_FAULT" in
       install|install-and-cleanup-update) touch "$T_STATE/fault-hit"; exit 100;;
@@ -83,6 +98,7 @@ fi
 ''',
     'curl': r'''
 echo "curl $*" >> "$T_LOG"
+(second_run key-download)
 [ "$T_CURL_FAILS" = 1 ] && exit 22
 out=""
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; shift; done
@@ -104,7 +120,7 @@ fi
     'add-apt-repository': 'exit 0\n',
     'dpkg': 'exit 0\n',
     'rosdep': 'exit 0\n',
-    'vcs': 'exit 99\n',
+    'vcs': '(second_run step-3)\nexit 99\n',
 }
 
 
@@ -116,15 +132,21 @@ class BootstrapGazeboPinTests(unittest.TestCase):
             (self.tmp / name).mkdir()
         for name, body in STAND_INS.items():
             path = self.tmp / 'bin' / name
-            path.write_text('#!/usr/bin/env bash\n' + body.lstrip('\n'), encoding='utf-8')
+            path.write_text('#!/usr/bin/env bash\n' + SECOND_RUN + body.lstrip('\n'), encoding='utf-8')
             path.chmod(path.stat().st_mode | stat.S_IXUSR)
         (self.tmp / 'state/pins').write_text(''.join(f'{k}={v}\n' for k, v in PINS.items()), encoding='utf-8')
         (self.tmp / 'log').write_text('', encoding='utf-8')
+        # The script under test, with one change: the lock is on a temporary folder, so a test never waits for, or
+        # blocks, a real installation on this machine.
+        text = SCRIPT.read_text(encoding='utf-8')
+        (self.tmp / 'lock').mkdir()
+        self.script = self.tmp / 'bootstrap.sh'
+        self.script.write_text(text.replace(LOCK_LINE, f"LOCK_TARGET={self.tmp / 'lock'}\n"), encoding='utf-8')
 
     def tearDown(self):
         self._tmp.cleanup()
 
-    def run_script(self, *, strict=True, main_has=False, snapshot_has=True, fingerprint=KEY, curl_fails=False, fault=''):
+    def run_script(self, *, strict=True, main_has=False, snapshot_has=True, fingerprint=KEY, curl_fails=False, fault='', second_run_at=''):
         env = {
             'PATH': f"{self.tmp / 'bin'}:{os.environ['PATH']}",
             'HOME': str(self.tmp / 'home'),
@@ -136,13 +158,16 @@ class BootstrapGazeboPinTests(unittest.TestCase):
             'T_FINGERPRINT': fingerprint,
             'T_CURL_FAILS': '1' if curl_fails else '0',
             'T_FAULT': fault,
+            'T_SECOND_RUN_AT': second_run_at,
+            'T_SCRIPT': str(self.script),
+            'T_PROFILE': str(PROFILE),
             'TMPDIR': str(self.tmp / 'tmp'),
         }
         if strict:
             env['OAMR_GZ_PIN'] = 'strict'
         (self.tmp / 'log').write_text('', encoding='utf-8')
         result = subprocess.run(
-            ['bash', str(SCRIPT), str(self.tmp / 'ws'), str(PROFILE)],
+            ['bash', str(self.script), str(self.tmp / 'ws'), str(PROFILE)],
             env=env, capture_output=True, text=True, timeout=120, check=False,
         )
         calls = (self.tmp / 'log').read_text(encoding='utf-8').splitlines()
@@ -288,6 +313,38 @@ class BootstrapGazeboPinTests(unittest.TestCase):
                 self.assertEqual(calls, [], 'nothing is installed, updated or removed')
                 self.assertEqual(path.read_text(encoding='utf-8'), 'not from this run')
                 path.unlink()
+
+    def second(self, name):
+        return (self.tmp / 'state' / name).read_text(encoding='utf-8')
+
+    def test_a_second_run_stops_and_does_not_touch_the_files_of_the_first(self):
+        # key-download: the first run has checked for the files and not written them yet.
+        # pinned-install: the first run has written them and needs them.
+        for moment, files in (('key-download', 0), ('pinned-install', 3)):
+            with self.subTest(moment=moment):
+                for path in (self.tmp / 'state').glob('ros-jazzy-*'):
+                    path.unlink()
+                result, _ = self.run_script(strict=True, second_run_at=moment)
+                self.assertEqual(self.second('second.status').strip(), '1', self.second('second.err'))
+                self.assertIn('another run of this script', self.second('second.err'))
+                self.assertEqual(self.second('second.log'), '', 'the second run installs, updates and removes nothing')
+                self.assertEqual(len(self.second('files-before-second').splitlines()), files)
+                self.assertEqual(self.second('files-after-second'), self.second('files-before-second'))
+                self.assertEqual(result.returncode, REACHED_STEP_3, result.stdout + result.stderr)
+                self.assertEqual(self.installed(), PINS)
+                self.assert_no_snapshot_left()
+
+    def test_the_lock_is_free_again_after_step_2_and_after_a_failure(self):
+        self.run_script(strict=True, second_run_at='step-3')
+        self.assertEqual(self.second('second.status').strip(), str(REACHED_STEP_3), self.second('second.err'))
+        for path in (self.tmp / 'state').glob('ros-jazzy-*'):
+            path.unlink()
+        self.assertEqual(self.run_script(strict=True, fault='install')[0].returncode, 100)
+        self.assertEqual(self.run_script(strict=True)[0].returncode, REACHED_STEP_3)
+
+    def test_the_lock_is_on_the_apt_source_folder(self):
+        # The other tests move the lock. This one makes sure there is a lock to move, and where it is.
+        self.assertEqual(SCRIPT.read_text(encoding='utf-8').count(LOCK_LINE), 1)
 
 
 if __name__ == '__main__':
